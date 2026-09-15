@@ -11,9 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * Full Sandbox shared-card flow backed by a selected card pool.
  *
- * <p>The 30 shared-card {@code @Test} methods are inherited from {@link ShareCardSandboxOpenApiIntegrationTest}; this
- * class adds an independent shared-account case that passes both a card BIN and its owning card pool. Its Sandbox
- * configuration follows the fixed configuration in the inherited test.</p>
+ * <p>The shared-card {@code @Test} methods are inherited from {@link ShareCardSandboxOpenApiIntegrationTest},
+ * including the {@code CARD_LIMIT_STATUS} shape check for {@code totalLimit} without recharge-card-only
+ * {@code dailyLimit}/{@code monthLimit}, and the wallet-transaction webhook recording branch. This class adds an
+ * independent shared-account case that passes both a card BIN and its owning card pool. Its Sandbox configuration
+ * follows the fixed configuration in the inherited test.</p>
  */
 @TestMethodOrder(OrderAnnotation.class)
 class CardPoolSharedAccountSandboxOpenApiIntegrationTest extends ShareCardSandboxOpenApiIntegrationTest {

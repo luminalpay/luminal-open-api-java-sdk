@@ -6,6 +6,7 @@ import org.luminal.openapi.sdk.model.WebhookModels.CardOpenStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.CardStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.SharedAccountOpenStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.TransactionWebhook;
+import org.luminal.openapi.sdk.model.WebhookModels.WalletTransactionWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.RechargeCardTransferStatusWebhook;
 
 import java.nio.charset.StandardCharsets;
@@ -81,6 +82,7 @@ public final class WebhookVerifier {
         }
 
         Object payload = switch (type) {
+            case WALLET_TRANSACTIONS -> read(rawBody, WalletTransactionWebhook.class);
             case CARD_OPEN_STATUS -> read(rawBody, CardOpenStatusWebhook.class);
             case CARD_STATUS -> read(rawBody, CardStatusWebhook.class);
             case CARD_RECHARGE_STATUS, CARD_WITHDRAW_STATUS, CARD_LIMIT_STATUS ->

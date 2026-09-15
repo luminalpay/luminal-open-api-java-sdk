@@ -8,7 +8,9 @@ import org.luminal.openapi.sdk.model.WebhookModels.CardStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.SharedAccountOpenStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.TransactionWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.RechargeCardTransferStatusWebhook;
+import org.luminal.openapi.sdk.model.WebhookModels.WalletTransactionWebhook;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -60,6 +62,36 @@ class WebhookVerifierTest {
         TransactionWebhook payload = assertInstanceOf(TransactionWebhook.class, event.payload());
         assertEquals("O1", payload.orderNo());
         assertEquals("event-1", event.eventId());
+    }
+
+    @Test
+    void parsesWalletTransactions() {
+        String body = "{\"transactionNo\":10001,\"memberNo\":9,\"walletNo\":11,"
+                + "\"orderNo\":\"ORD-20260701-01\",\"type\":101,\"direction\":1,"
+                + "\"amount\":12.34,\"fee\":0.12,\"currency\":\"USD\","
+                + "\"beforeBalance\":100,\"afterBalance\":112.22,\"status\":1,"
+                + "\"remark\":\"deposit\",\"createTime\":\"2026-07-01T10:15:30\","
+                + "\"memberCardId\":5,\"cardNumber\":\"****1234\"}";
+
+        WebhookEvent<?> event = parse(WebhookEventType.WALLET_TRANSACTIONS, body);
+
+        WalletTransactionWebhook payload = assertInstanceOf(WalletTransactionWebhook.class, event.payload());
+        assertEquals(10001L, payload.transactionNo());
+        assertEquals(9L, payload.memberNo());
+        assertEquals(11L, payload.walletNo());
+        assertEquals("ORD-20260701-01", payload.orderNo());
+        assertEquals(101, payload.type());
+        assertEquals(1, payload.direction());
+        assertEquals(new BigDecimal("12.34"), payload.amount());
+        assertEquals(new BigDecimal("0.12"), payload.fee());
+        assertEquals("USD", payload.currency());
+        assertEquals(new BigDecimal("100"), payload.beforeBalance());
+        assertEquals(new BigDecimal("112.22"), payload.afterBalance());
+        assertEquals(1, payload.status());
+        assertEquals("deposit", payload.remark());
+        assertEquals(LocalDateTime.of(2026, 7, 1, 10, 15, 30), payload.createTime());
+        assertEquals(5L, payload.memberCardId());
+        assertEquals("****1234", payload.cardNumber());
     }
 
     @Test
@@ -146,6 +178,7 @@ class WebhookVerifierTest {
     void parsesCardLimitStatus() {
         String body = "{\"memberCardOperationRecordId\":603,\"memberCardId\":5,"
                 + "\"cardType\":\"RECHARGE\",\"operationType\":\"MODIFY_LIMITS\","
+                + "\"totalLimit\":100,\"dailyLimit\":50,\"monthLimit\":500,"
                 + "\"status\":\"SUCCESS\",\"message\":\"limit updated\","
                 + "\"updateTime\":\"2026-09-01T10:15:30\"}";
 
@@ -154,6 +187,9 @@ class WebhookVerifierTest {
 
         assertEquals(603L, payload.memberCardOperationRecordId());
         assertEquals("MODIFY_LIMITS", payload.operationType());
+        assertEquals(new BigDecimal("100"), payload.totalLimit());
+        assertEquals(new BigDecimal("50"), payload.dailyLimit());
+        assertEquals(new BigDecimal("500"), payload.monthLimit());
         assertEquals("SUCCESS", payload.status());
     }
 

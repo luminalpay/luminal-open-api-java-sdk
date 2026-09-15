@@ -26,7 +26,7 @@ public final class TransactionsApi {
     /**
      * Lists wallet transactions belonging to the current member.
      *
-     * @param request page, type, time, and card filters
+     * @param request page, type, order-number, time, and card filters
      * @return matching wallet transactions
      */
     public PageResult<WalletTransactionResponse> list(WalletTransactionRequest request) {

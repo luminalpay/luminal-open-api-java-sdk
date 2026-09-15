@@ -56,6 +56,7 @@ import org.luminal.openapi.sdk.model.WebhookModels.CardStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.RechargeCardTransferStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.SharedAccountOpenStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.TransactionWebhook;
+import org.luminal.openapi.sdk.model.WebhookModels.WalletTransactionWebhook;
 import org.luminal.openapi.sdk.webhook.WebhookEvent;
 import org.luminal.openapi.sdk.webhook.WebhookEventType;
 import org.luminal.openapi.sdk.webhook.WebhookVerificationException;
@@ -71,8 +72,10 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -82,6 +85,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @TestMethodOrder(OrderAnnotation.class)
@@ -117,6 +121,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
     private static final ConcurrentMap<String, CompletableFuture<TransactionWebhook>> FUND_TRANSACTION_WEBHOOKS =
             new ConcurrentHashMap<>();
     private static final ConcurrentMap<String, TransactionWebhook> SETTLEMENT_WEBHOOKS = new ConcurrentHashMap<>();
+    private static final Queue<WalletTransactionWebhook> WALLET_TRANSACTION_EVENTS = new ConcurrentLinkedQueue<>();
     private static final AtomicReference<Throwable> WEBHOOK_ERROR = new AtomicReference<>();
     private static volatile OAuth2Token CACHED_TOKEN;
     private static volatile IllegalStateException CARD_OPEN_FAILURE;
@@ -186,6 +191,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
         SHARED_ACCOUNT_OPEN_WEBHOOKS.clear();
         FUND_TRANSACTION_WEBHOOKS.clear();
         SETTLEMENT_WEBHOOKS.clear();
+        WALLET_TRANSACTION_EVENTS.clear();
         WEBHOOK_ERROR.set(null);
         CACHED_TOKEN = null;
         CARD_OPEN_FAILURE = null;
@@ -265,7 +271,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
     @Order(27)
     void listTransactionsFromSandbox() {
         PageResult<?> result = authorizedClient().transactions().list(
-                new WalletTransactionRequest(1, 20, null, null, null));
+                new WalletTransactionRequest(1, 20, null, null, null, null));
         assertNotNull(result);
         assertNotNull(result.list());
     }
@@ -1008,10 +1014,11 @@ class ShareCardSandboxOpenApiIntegrationTest {
             boolean cardOpenEvent = WebhookEventType.CARD_OPEN_STATUS.name().equals(eventName);
             boolean cardStatusEvent = WebhookEventType.CARD_STATUS.name().equals(eventName);
             boolean limitEvent = WebhookEventType.CARD_LIMIT_STATUS.name().equals(eventName);
+            boolean walletTransactionEvent = WebhookEventType.WALLET_TRANSACTIONS.name().equals(eventName);
             boolean sharedAccountOpenEvent = WebhookEventType.SHARED_ACCOUNT_OPEN_STATUS.name().equals(eventName);
             boolean fundTransactionEvent = WebhookEventType.SHARE_ACCOUNT_FUND_TRANSACTIONS.name().equals(eventName);
             boolean settlementEvent = WebhookEventType.CARD_SETTLE_STATUS.name().equals(eventName);
-            if (!cardOpenEvent && !cardStatusEvent && !sharedAccountOpenEvent
+            if (!cardOpenEvent && !cardStatusEvent && !walletTransactionEvent && !sharedAccountOpenEvent
                     && !fundTransactionEvent && !settlementEvent && !limitEvent) {
                 respond(exchange, 200);
                 return;
@@ -1037,6 +1044,8 @@ class ShareCardSandboxOpenApiIntegrationTest {
                         ? JsonSupport.readValue(rawBody, CardOpenStatusWebhook.class)
                         : cardStatusEvent
                         ? JsonSupport.readValue(rawBody, CardStatusWebhook.class)
+                        : walletTransactionEvent
+                        ? JsonSupport.readValue(rawBody, WalletTransactionWebhook.class)
                         : limitEvent
                         ? JsonSupport.readValue(rawBody, RechargeCardTransferStatusWebhook.class)
                         : sharedAccountOpenEvent
@@ -1047,7 +1056,12 @@ class ShareCardSandboxOpenApiIntegrationTest {
                 event = MANAGED_CLIENT.parseWebhook(eventName, eventId, rawBody, signature,
                         RsaSignatures.readPublicKey(publicKeyPem));
             }
-            if (cardOpenEvent) {
+            if (walletTransactionEvent) {
+                WalletTransactionWebhook payload = (WalletTransactionWebhook) event.payload();
+                WALLET_TRANSACTION_EVENTS.add(payload);
+                LOGGER.info("Recorded wallet transaction webhook transactionNo={} orderNo={}",
+                        payload.transactionNo(), payload.orderNo());
+            } else if (cardOpenEvent) {
                 CardOpenStatusWebhook payload = (CardOpenStatusWebhook) event.payload();
                 if (payload.cardApplyTaskId() == null || payload.list() == null || payload.list().isEmpty()) {
                     respond(exchange, 400);
@@ -1293,6 +1307,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
             validateSharedCardLimit(operationRecordId, CACHED_CARD_ID,
                     webhook.memberCardOperationRecordId(), webhook.memberCardId(), webhook.cardType(),
                     webhook.operationType(), webhook.status(), webhook.message());
+            validateSharedCardLimitWebhook(webhook);
             return operationRecordFromWebhook(webhook);
         } catch (TimeoutException exception) {
             return queryFinalLimitOperationRecord(operationRecordId, exception);
@@ -1368,6 +1383,12 @@ class ShareCardSandboxOpenApiIntegrationTest {
             throw new IllegalStateException("CARD_LIMIT_STATUS operation failed: "
                     + expectedOperationRecordId + ", " + message);
         }
+    }
+
+    private static void validateSharedCardLimitWebhook(RechargeCardTransferStatusWebhook webhook) {
+        assertNotNull(webhook.totalLimit(), "Shared-card limit webhook totalLimit is missing");
+        assertNull(webhook.dailyLimit(), "Shared-card limit webhook must not include dailyLimit");
+        assertNull(webhook.monthLimit(), "Shared-card limit webhook must not include monthLimit");
     }
 
     private static void awaitSharedAccountTransaction(String transactionId, Long accountId) {

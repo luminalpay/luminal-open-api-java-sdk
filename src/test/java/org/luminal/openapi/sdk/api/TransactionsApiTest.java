@@ -17,11 +17,11 @@ class TransactionsApiTest extends ApiTestSupport {
     void listCallsWalletTransactionEndpoint() throws Exception {
         respondData("{\"total\":1,\"list\":[{\"transactionNo\":99,\"currency\":\"USD\"}]}");
         WalletTransactionRequest body = new WalletTransactionRequest(
-                1, 20, 101, List.of(LocalDateTime.of(2026, 7, 1, 0, 0)), 8L);
+                1, 20, 101, "ORD-20260701-01", List.of(LocalDateTime.of(2026, 7, 1, 0, 0)), 8L);
 
         PageResult<WalletTransactionResponse> result = client.transactions().list(body);
 
         assertEquals(99L, result.list().get(0).transactionNo());
-        assertBearerPost("/open-api/v1/transactions/list", "\"type\":101");
+        assertBearerPost("/open-api/v1/transactions/list", "\"orderNo\":\"ORD-20260701-01\"");
     }
 }

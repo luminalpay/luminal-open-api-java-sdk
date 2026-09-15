@@ -5,6 +5,10 @@ package org.luminal.openapi.sdk.webhook;
  */
 public enum WebhookEventType {
     /**
+     * Wallet transaction notification.
+     */
+    WALLET_TRANSACTIONS,
+    /**
      * Card transaction notification.
      */
     CARD_TRANSACTIONS,

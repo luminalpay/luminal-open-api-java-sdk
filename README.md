@@ -185,7 +185,7 @@ Unless noted otherwise, endpoints use HTTP `POST`. `cardHolders().countries` use
 | `auth().refreshToken` | `/open-api/v1/auth/refresh-token` | Exchange a refresh token for a new token. |
 | `auth().logout` | `/open-api/v1/auth/logout` | Invalidate the configured bearer token. |
 | `accounts().list` | `/open-api/v1/accounts` | List wallet accounts. |
-| `transactions().list` | `/open-api/v1/transactions/list` | List wallet transactions. |
+| `transactions().list` | `/open-api/v1/transactions/list` | List wallet transactions; supports type, order number, time, and card filters. |
 | `sharedAccounts().create` | `/open-api/v1/shared-account/create` | Create and fund a shared account. |
 | `sharedAccounts().list` | `/open-api/v1/shared-account/list` | List shared accounts. |
 | `sharedAccounts().increase` | `/open-api/v1/shared-account/increase` | Deposit into a shared account. |
@@ -266,6 +266,7 @@ Supported events:
 
 | Event | Payload model | Description |
 |---|---|---|
+| `WALLET_TRANSACTIONS` | `WalletTransactionWebhook` | Wallet transaction notification; payload matches `WalletTransactionResponse`. |
 | `CARD_TRANSACTIONS` | `TransactionWebhook` | Card transaction update. |
 | `CARD_SETTLE_STATUS` | `TransactionWebhook` | Independent local settlement update for recharge and shared cards. |
 | `CARD_STATUS` | `CardStatusWebhook` | Card status change. |

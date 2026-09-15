@@ -62,6 +62,46 @@ public final class WebhookModels {
     }
 
     /**
+     * Payload of the {@code WALLET_TRANSACTIONS} webhook. Its fields intentionally match
+     * {@link TransactionModels.WalletTransactionResponse} and the Open API transaction response.
+     *
+     * @param transactionNo transaction number
+     * @param memberNo      member identifier assigned by Luminal
+     * @param walletNo      wallet identifier assigned by Luminal
+     * @param orderNo       related business-order identifier
+     * @param type          numeric transaction type; see {@link OpenApiEnums.WalletTransactionType}
+     * @param direction     numeric balance direction; see {@link OpenApiEnums.WalletTransactionDirection}
+     * @param amount        transaction amount
+     * @param fee           transaction fee
+     * @param currency      ISO 4217 currency code; see {@link OpenApiEnums.CurrencyCode}
+     * @param beforeBalance wallet balance before the transaction
+     * @param afterBalance  wallet balance after the transaction
+     * @param status        numeric transaction status; see {@link OpenApiEnums.WalletTransactionStatus}
+     * @param remark        transaction remark
+     * @param createTime    transaction creation time
+     * @param memberCardId  related member-card identifier
+     * @param cardNumber    related masked or display card number returned by the server
+     */
+    public record WalletTransactionWebhook(
+            Long transactionNo,
+            Long memberNo,
+            Long walletNo,
+            String orderNo,
+            Integer type,
+            Integer direction,
+            BigDecimal amount,
+            BigDecimal fee,
+            String currency,
+            BigDecimal beforeBalance,
+            BigDecimal afterBalance,
+            Integer status,
+            String remark,
+            LocalDateTime createTime,
+            Long memberCardId,
+            String cardNumber) {
+    }
+
+    /**
      * Payload of card operation-result webhooks, including recharge, withdrawal and limit modification.
      *
      * @param memberCardOperationRecordId operation-record identifier
@@ -71,6 +111,9 @@ public final class WebhookModels {
      * @param amount                      operation amount, when applicable
      * @param currencyCode                operation currency; see {@link OpenApiEnums.CurrencyCode}
      * @param balance                     card balance after the operation
+     * @param totalLimit                  current total card limit, included for {@code CARD_LIMIT_STATUS}
+     * @param dailyLimit                  current daily card limit, included for recharge-card limit updates
+     * @param monthLimit                  current monthly card limit, included for recharge-card limit updates
      * @param status                      operation result; see {@link OpenApiEnums.RechargeCardOperationStatus}
      * @param message                     operation result message
      * @param updateTime                  last-update time reported by the webhook
@@ -83,9 +126,48 @@ public final class WebhookModels {
             BigDecimal amount,
             String currencyCode,
             BigDecimal balance,
+            BigDecimal totalLimit,
+            BigDecimal dailyLimit,
+            BigDecimal monthLimit,
             String status,
             String message,
             LocalDateTime updateTime) {
+        /**
+         * Backward-compatible constructor for payloads with totalLimit but without recharge-card-specific limits.
+         */
+        public RechargeCardTransferStatusWebhook(
+                Long memberCardOperationRecordId,
+                Long memberCardId,
+                String cardType,
+                String operationType,
+                BigDecimal amount,
+                String currencyCode,
+                BigDecimal balance,
+                BigDecimal totalLimit,
+                String status,
+                String message,
+                LocalDateTime updateTime) {
+            this(memberCardOperationRecordId, memberCardId, cardType, operationType, amount,
+                    currencyCode, balance, totalLimit, null, null, status, message, updateTime);
+        }
+
+        /**
+         * Backward-compatible constructor for the original operation-result webhook shape.
+         */
+        public RechargeCardTransferStatusWebhook(
+                Long memberCardOperationRecordId,
+                Long memberCardId,
+                String cardType,
+                String operationType,
+                BigDecimal amount,
+                String currencyCode,
+                BigDecimal balance,
+                String status,
+                String message,
+                LocalDateTime updateTime) {
+            this(memberCardOperationRecordId, memberCardId, cardType, operationType, amount,
+                    currencyCode, balance, null, null, null, status, message, updateTime);
+        }
     }
 
     /**

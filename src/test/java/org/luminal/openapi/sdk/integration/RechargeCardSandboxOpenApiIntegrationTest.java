@@ -43,6 +43,7 @@ import org.luminal.openapi.sdk.model.WebhookModels.CardOpenStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.CardStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.RechargeCardTransferStatusWebhook;
 import org.luminal.openapi.sdk.model.WebhookModels.TransactionWebhook;
+import org.luminal.openapi.sdk.model.WebhookModels.WalletTransactionWebhook;
 import org.luminal.openapi.sdk.webhook.WebhookEvent;
 import org.luminal.openapi.sdk.webhook.WebhookEventType;
 import org.luminal.openapi.sdk.webhook.WebhookVerifier;
@@ -62,8 +63,10 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -115,6 +118,7 @@ class RechargeCardSandboxOpenApiIntegrationTest {
             new ConcurrentHashMap<>();
     private static final ConcurrentMap<Long, TransactionWebhook> TRANSACTION_EVENTS = new ConcurrentHashMap<>();
     private static final ConcurrentMap<Long, TransactionWebhook> SETTLEMENT_WEBHOOKS = new ConcurrentHashMap<>();
+    private static final Queue<WalletTransactionWebhook> WALLET_TRANSACTION_EVENTS = new ConcurrentLinkedQueue<>();
     private static final AtomicReference<Throwable> WEBHOOK_ERROR = new AtomicReference<>();
 
     private static HttpServer webhookServer;
@@ -656,6 +660,9 @@ class RechargeCardSandboxOpenApiIntegrationTest {
             validateTransfer(operationRecordId, memberCardId, expectedType,
                     webhook.memberCardOperationRecordId(), webhook.memberCardId(), webhook.cardType(),
                     webhook.operationType(), webhook.status(), webhook.message());
+            if (LIMIT_OPERATION_TYPE.equalsIgnoreCase(expectedType)) {
+                validateRechargeCardLimitWebhook(webhook);
+            }
             return operationRecordFromWebhook(webhook);
         } catch (TimeoutException exception) {
             return queryFinalOperationRecord(operationRecordId, expectedType, exception);
@@ -767,6 +774,12 @@ class RechargeCardSandboxOpenApiIntegrationTest {
         }
     }
 
+    private static void validateRechargeCardLimitWebhook(RechargeCardTransferStatusWebhook webhook) {
+        assertNotNull(webhook.totalLimit(), "Recharge-card limit webhook totalLimit is missing");
+        assertNotNull(webhook.dailyLimit(), "Recharge-card limit webhook dailyLimit is missing");
+        assertNotNull(webhook.monthLimit(), "Recharge-card limit webhook monthLimit is missing");
+    }
+
     private static void awaitCardStatus(Long cardId, String expectedStatus) {
         Instant deadline = deadline();
         while (Instant.now().isBefore(deadline)) {
@@ -807,8 +820,8 @@ class RechargeCardSandboxOpenApiIntegrationTest {
                 String eventId = exchange.getRequestHeaders().getFirst("event_id");
                 String signature = exchange.getRequestHeaders().getFirst("sign");
                 WebhookEventType type = parseWebhookType(eventHeader);
-                if (type == null || !isRechargeCardWebhook(type)) {
-                    LOGGER.info("Ignoring non-recharge-card webhook event={}", eventHeader);
+                if (type == null || !isSupportedWebhook(type)) {
+                    LOGGER.info("Ignoring unsupported webhook event={}", eventHeader);
                 } else {
                     Object payload;
                     String publicKey = configured(
@@ -821,7 +834,7 @@ class RechargeCardSandboxOpenApiIntegrationTest {
                         payload = event.payload();
                     }
                     recordWebhook(type, payload);
-                    LOGGER.info("Received recharge-card webhook event={} eventId={}", type, eventId);
+                    LOGGER.info("Received webhook event={} eventId={}", type, eventId);
                 }
             }
         } catch (Exception exception) {
@@ -838,6 +851,7 @@ class RechargeCardSandboxOpenApiIntegrationTest {
 
     private static Object parseUnchecked(WebhookEventType type, byte[] rawBody) throws IOException {
         return switch (type) {
+            case WALLET_TRANSACTIONS -> JsonSupport.readValue(rawBody, WalletTransactionWebhook.class);
             case CARD_OPEN_STATUS -> JsonSupport.readValue(rawBody, CardOpenStatusWebhook.class);
             case CARD_STATUS -> JsonSupport.readValue(rawBody, CardStatusWebhook.class);
             case CARD_RECHARGE_STATUS, CARD_WITHDRAW_STATUS, CARD_LIMIT_STATUS ->
@@ -904,20 +918,27 @@ class RechargeCardSandboxOpenApiIntegrationTest {
                 LOGGER.info("Recorded recharge-card CARD_SETTLE_STATUS webhook transactionId={} settleStatus={} settleTime={}",
                         transactionId, value.settleStatus(), value.settleTime());
             }
+            case WALLET_TRANSACTIONS -> {
+                WalletTransactionWebhook value = (WalletTransactionWebhook) payload;
+                WALLET_TRANSACTION_EVENTS.add(value);
+                LOGGER.info("Recorded wallet transaction webhook transactionNo={} orderNo={}",
+                        value.transactionNo(), value.orderNo());
+            }
             case SHARED_ACCOUNT_OPEN_STATUS, SHARE_ACCOUNT_FUND_TRANSACTIONS -> {
                 // Not part of this recharge-card flow.
             }
         }
     }
 
-    private static boolean isRechargeCardWebhook(WebhookEventType type) {
+    private static boolean isSupportedWebhook(WebhookEventType type) {
         return type == WebhookEventType.CARD_OPEN_STATUS
                 || type == WebhookEventType.CARD_STATUS
                 || type == WebhookEventType.CARD_RECHARGE_STATUS
                 || type == WebhookEventType.CARD_WITHDRAW_STATUS
                 || type == WebhookEventType.CARD_LIMIT_STATUS
                 || type == WebhookEventType.CARD_TRANSACTIONS
-                || type == WebhookEventType.CARD_SETTLE_STATUS;
+                || type == WebhookEventType.CARD_SETTLE_STATUS
+                || type == WebhookEventType.WALLET_TRANSACTIONS;
     }
 
     private static WebhookEventType parseWebhookType(String eventHeader) {

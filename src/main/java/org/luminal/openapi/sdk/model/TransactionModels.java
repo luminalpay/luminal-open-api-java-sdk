@@ -18,6 +18,7 @@ public final class TransactionModels {
      * @param pageNo       one-based page number; the server default is {@code 1}
      * @param pageSize     number of records requested per page; the server default is {@code 10}
      * @param type         optional numeric transaction type; see {@link OpenApiEnums.WalletTransactionType}
+     * @param orderNo      optional related business-order identifier
      * @param createTime   optional two-value ISO-8601 local date-time range: inclusive start then end
      * @param memberCardId optional member-card identifier
      */
@@ -25,10 +26,19 @@ public final class TransactionModels {
             Integer pageNo,
             Integer pageSize,
             Integer type,
+            String orderNo,
             List<LocalDateTime> createTime,
             Long memberCardId) {
         public WalletTransactionRequest {
             createTime = createTime == null ? null : List.copyOf(createTime);
+        }
+
+        /**
+         * Backward-compatible constructor without an order-number filter.
+         */
+        public WalletTransactionRequest(Integer pageNo, Integer pageSize, Integer type,
+                List<LocalDateTime> createTime, Long memberCardId) {
+            this(pageNo, pageSize, type, null, createTime, memberCardId);
         }
     }
 
