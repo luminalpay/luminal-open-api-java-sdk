@@ -89,9 +89,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RechargeCardSandboxOpenApiIntegrationTest {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RechargeCardSandboxOpenApiIntegrationTest.class);
-    private static final String DEFAULT_BASE_URL = "https://sandbox-openapi.luminalads.com";
-    private static final String DEFAULT_APP_ID = "lpsha6pj5mwsb7tz";
-    private static final String DEFAULT_APP_SECRET = "P11g59PXY33JjqL4CRJ2Oz3nfsjsWRKe";
     private static final String TEST_CARD_BIN = "578391";
     private static final String DEFAULT_WEBHOOK_HOST = "0.0.0.0";
     private static final int DEFAULT_WEBHOOK_PORT = 18082;
@@ -103,13 +100,7 @@ class RechargeCardSandboxOpenApiIntegrationTest {
     private static final String CURRENT_CARD_TYPE = CardType.RECHARGE.name();
     private static final String LIMIT_OPERATION_TYPE = "MODIFY_LIMITS";
 
-    private static final LuminalOpenApiClient PUBLIC_CLIENT = new LuminalOpenApiClient(configured(
-            "LUMINAL_OPEN_API_BASE_URL", "luminal.openApi.baseUrl", DEFAULT_BASE_URL));
-    private static final LuminalOpenApiClient CLIENT = new LuminalOpenApiClient(
-            configured("LUMINAL_OPEN_API_BASE_URL", "luminal.openApi.baseUrl", DEFAULT_BASE_URL),
-            configured("LUMINAL_OPEN_API_APP_ID", "luminal.openApi.appId", DEFAULT_APP_ID),
-            configured("LUMINAL_OPEN_API_APP_SECRET", "luminal.openApi.appSecret", DEFAULT_APP_SECRET),
-            null, 1, configured("LUMINAL_OPEN_API_LOCALE", "luminal.openApi.locale", "en"), true);
+    private static LuminalOpenApiClient CLIENT;
 
     private static final ConcurrentMap<Long, CompletableFuture<CardOpenStatusWebhook>> CARD_OPEN_WEBHOOKS =
             new ConcurrentHashMap<>();
@@ -136,6 +127,7 @@ class RechargeCardSandboxOpenApiIntegrationTest {
 
     @BeforeAll
     static void startWebhookServer() {
+        CLIENT = ShareCardSandboxOpenApiIntegrationTest.authorizedClient();
         int port = configuredLong(
                 "LUMINAL_OPEN_API_WEBHOOK_PORT", "luminal.openApi.webhookPort", DEFAULT_WEBHOOK_PORT).intValue();
         String host = configured("LUMINAL_OPEN_API_WEBHOOK_HOST", "luminal.openApi.webhookHost", DEFAULT_WEBHOOK_HOST);
@@ -160,10 +152,11 @@ class RechargeCardSandboxOpenApiIntegrationTest {
 
     @Test
     @Order(1)
-    void getTokenFromSandbox() {
-        OAuth2Token token = PUBLIC_CLIENT.auth().getToken(appId(), appSecret());
+    void getTokenFromSandbox() throws InterruptedException {
+        OAuth2Token token = ShareCardSandboxOpenApiIntegrationTest.issueToken();
         assertNotNull(token);
         assertFalse(token.accessToken().isBlank());
+        Thread.sleep(5000);
     }
 
     @Test
@@ -313,6 +306,13 @@ class RechargeCardSandboxOpenApiIntegrationTest {
         CardLimitResponse limit = CLIENT.cards().limit(new CardIdRequest(ensureRechargeCardId()));
         assertNotNull(limit);
         assertNotNull(limit.balance());
+    }
+
+    @Test
+    @Order(75)
+    void refreshRechargeCardLimitFromSandbox() {
+        CardLimitResponse limit = CLIENT.cards().refreshLimit(new CardIdRequest(ensureRechargeCardId()));
+        assertEquals(ensureRechargeCardId(), limit.memberCardId());
     }
 
     @Test
@@ -1060,14 +1060,6 @@ class RechargeCardSandboxOpenApiIntegrationTest {
 
     private static String uniqueName(String prefix) {
         return prefix + "-" + System.currentTimeMillis();
-    }
-
-    private static String appId() {
-        return configured("LUMINAL_OPEN_API_APP_ID", "luminal.openApi.appId", DEFAULT_APP_ID);
-    }
-
-    private static String appSecret() {
-        return configured("LUMINAL_OPEN_API_APP_SECRET", "luminal.openApi.appSecret", DEFAULT_APP_SECRET);
     }
 
     private static BigDecimal configuredDecimal(String environmentName, String propertyName, String defaultValue) {

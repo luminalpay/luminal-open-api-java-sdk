@@ -93,9 +93,9 @@ class ShareCardSandboxOpenApiIntegrationTest {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ShareCardSandboxOpenApiIntegrationTest.class);
     private static final String DEFAULT_BASE_URL = "https://sandbox-openapi.luminalads.com";
-    private static final String DEFAULT_APP_ID = "lpsha6pj5mwsb7tz";
-    private static final String DEFAULT_APP_SECRET = "P11g59PXY33JjqL4CRJ2Oz3nfsjsWRKe";
-    private static final String TEST_CARD_BIN = "22346703";
+    private static final String DEFAULT_APP_ID = "lp9uv9shybaqljqq";
+    private static final String DEFAULT_APP_SECRET = "NjCWeDECUdAMCeyZ5isQDAL4lfclKqB7";
+    private static final String TEST_CARD_BIN = "539578";
     private static final String SHARED_CARD_TYPE = "SHARED";
     private static final String DEFAULT_WEBHOOK_HOST = "0.0.0.0";
     private static final int DEFAULT_WEBHOOK_PORT = 18081;
@@ -105,11 +105,6 @@ class ShareCardSandboxOpenApiIntegrationTest {
     private static final int MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
     private static final LuminalOpenApiClient PUBLIC_CLIENT = new LuminalOpenApiClient(configured(
             "LUMINAL_OPEN_API_BASE_URL", "luminal.openApi.baseUrl", DEFAULT_BASE_URL));
-    private static final LuminalOpenApiClient MANAGED_CLIENT = new LuminalOpenApiClient(
-            configured("LUMINAL_OPEN_API_BASE_URL", "luminal.openApi.baseUrl", DEFAULT_BASE_URL),
-            configured("LUMINAL_OPEN_API_APP_ID", "luminal.openApi.appId", DEFAULT_APP_ID),
-            configured("LUMINAL_OPEN_API_APP_SECRET", "luminal.openApi.appSecret", DEFAULT_APP_SECRET),
-            null, 1, configured("LUMINAL_OPEN_API_LOCALE", "luminal.openApi.locale", "en"), true);
     private static final ConcurrentMap<Long, CompletableFuture<CardOpenStatusWebhook>> CARD_OPEN_WEBHOOKS =
             new ConcurrentHashMap<>();
     private static final ConcurrentMap<Long, CompletableFuture<CardStatusWebhook>> CARD_STATUS_WEBHOOKS =
@@ -193,7 +188,6 @@ class ShareCardSandboxOpenApiIntegrationTest {
         SETTLEMENT_WEBHOOKS.clear();
         WALLET_TRANSACTION_EVENTS.clear();
         WEBHOOK_ERROR.set(null);
-        CACHED_TOKEN = null;
         CARD_OPEN_FAILURE = null;
         TOKEN_FLOW_READY = false;
         CACHED_CARD_BIN = null;
@@ -220,7 +214,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
     @Test
     @Order(1)
     void getTokenFromSandbox() {
-        CACHED_TOKEN = issueFreshToken();
+        CACHED_TOKEN = issueToken();
         assertToken(CACHED_TOKEN);
         TOKEN_FLOW_READY = true;
     }
@@ -230,6 +224,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
     void refreshTokenFromSandbox() {
         ensureTokenFlowReady();
         OAuth2Token current = issueToken();
+        sleep(5000, "refresh token");
         try {
             OAuth2Token refreshed = authorizedClient(current).auth().refreshToken(current.refreshToken());
             CACHED_TOKEN = refreshed;
@@ -239,14 +234,16 @@ class ShareCardSandboxOpenApiIntegrationTest {
                 throw exception;
             }
             LOGGER.warn("Sandbox refresh-token returned unauthorized; relogging in");
+            sleep(5000, "get token");
             CACHED_TOKEN = issueFreshToken();
         }
     }
 
     @Test
     @Order(3)
-    void logoutFromSandbox() {
+    void logoutFromSandbox() throws InterruptedException {
         ensureTokenFlowReady();
+        Thread.sleep(5000);
         assertTrue(authorizedClient().auth().logout());
         CACHED_TOKEN = null;
         TOKEN_FLOW_READY = false;
@@ -254,7 +251,8 @@ class ShareCardSandboxOpenApiIntegrationTest {
 
     @Test
     @Order(4)
-    void getTokenAfterLogoutFromSandbox() {
+    void getTokenAfterLogoutFromSandbox() throws InterruptedException {
+        Thread.sleep(5000);
         CACHED_TOKEN = issueFreshToken();
         TOKEN_FLOW_READY = true;
         assertToken(CACHED_TOKEN);
@@ -435,6 +433,13 @@ class ShareCardSandboxOpenApiIntegrationTest {
 
     @Test
     @Order(27)
+    void refreshCardLimitFromSandbox() {
+        CardLimitResponse result = authorizedClient().cards().refreshLimit(new CardIdRequest(ensureCardId()));
+        assertEquals(ensureCardId(), result.memberCardId());
+    }
+
+    @Test
+    @Order(27)
     void modifyCardLimitFromSandbox() {
         CACHED_LIMIT_OPERATION_RECORD_ID = Objects.requireNonNull(
                 authorizedClient().cards().modifyLimitAsync(new CardLimitUpdateRequest(
@@ -534,7 +539,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
                 ensureDeleteCardGroupId())));
     }
 
-    private static OAuth2Token issueToken() {
+    static OAuth2Token issueToken() {
         OAuth2Token token = CACHED_TOKEN;
         if (token == null || token.accessToken() == null || token.accessToken().isBlank()) {
             token = issueFreshToken();
@@ -554,8 +559,8 @@ class ShareCardSandboxOpenApiIntegrationTest {
         return PUBLIC_CLIENT;
     }
 
-    private static LuminalOpenApiClient authorizedClient() {
-        return MANAGED_CLIENT;
+    static LuminalOpenApiClient authorizedClient() {
+        return authorizedClient(issueToken());
     }
 
     private static LuminalOpenApiClient authorizedClient(OAuth2Token token) {
@@ -1053,7 +1058,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
                         : JsonSupport.readValue(rawBody, TransactionWebhook.class);
                 event = new WebhookEvent<>(WebhookEventType.valueOf(eventName), eventId, rawBody, signature, payload);
             } else {
-                event = MANAGED_CLIENT.parseWebhook(eventName, eventId, rawBody, signature,
+                event = PUBLIC_CLIENT.parseWebhook(eventName, eventId, rawBody, signature,
                         RsaSignatures.readPublicKey(publicKeyPem));
             }
             if (walletTransactionEvent) {
@@ -1488,7 +1493,7 @@ class ShareCardSandboxOpenApiIntegrationTest {
 
     private static void ensureTokenFlowReady() {
         if (!TOKEN_FLOW_READY) {
-            CACHED_TOKEN = issueFreshToken();
+            CACHED_TOKEN = issueToken();
             TOKEN_FLOW_READY = true;
         }
     }

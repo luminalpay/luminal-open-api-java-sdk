@@ -121,6 +121,13 @@ public final class CardsApi {
     }
 
     /**
+     * Requests an asynchronous limit refresh and returns the current stored values.
+     */
+    public CardLimitResponse refreshLimit(CardIdRequest request) {
+        return post("/limit/refresh", request, CardLimitResponse.class);
+    }
+
+    /**
      * Updates a card limit.
      *
      * @param request target member-card identifier and new total limit

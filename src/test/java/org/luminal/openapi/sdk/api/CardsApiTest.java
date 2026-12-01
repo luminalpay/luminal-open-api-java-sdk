@@ -165,6 +165,16 @@ class CardsApiTest extends ApiTestSupport {
     }
 
     @Test
+    void refreshLimitCallsRefreshEndpoint() throws Exception {
+        respondData("{\"memberCardId\":5,\"totalLimit\":100,\"balance\":80}");
+
+        CardLimitResponse result = client.cards().refreshLimit(new CardIdRequest(5L));
+
+        assertEquals(new BigDecimal("80"), result.balance());
+        assertBearerPost("/open-api/v1/cards/limit/refresh", "\"memberCardId\":5");
+    }
+
+    @Test
     void modifyLimitCallsLimitUpdateEndpoint() throws Exception {
         respondData("true");
 
